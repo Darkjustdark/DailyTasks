@@ -1,5 +1,5 @@
 // Offline cache for DopaminApp. Bump CACHE when you change app files.
-const CACHE = 'dopaminapp-v1';
+const CACHE = 'dopaminapp-v2';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

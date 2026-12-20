@@ -11,27 +11,35 @@
   const view = $('#view');
 
   /* ---------- Dates & periods ---------- */
+  // Days, weeks and months roll over at RESET_HOUR (4:00 am), not midnight.
+  // appDate() maps a real moment to its "app day": anything before 4:00 counts as the previous day.
+  const RESET_HOUR = 4;
+  function appDate(t = Date.now()) {
+    const d = new Date(t);
+    if (d.getHours() < RESET_HOUR) d.setDate(d.getDate() - 1);
+    return d;
+  }
   const pad = n => String(n).padStart(2, '0');
-  const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayKey = (d = appDate()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parseDay = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-  function weekStart(d = new Date()) {
+  function weekStart(d = appDate()) {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
     return x;
   }
-  const weekKey = (d = new Date()) => 'W' + dayKey(weekStart(d));
-  const monthKey = (d = new Date()) => `M${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-  const periodKey = (type, d = new Date()) => type === 'daily' ? dayKey(d) : type === 'weekly' ? weekKey(d) : monthKey(d);
+  const weekKey = (d = appDate()) => 'W' + dayKey(weekStart(d));
+  const monthKey = (d = appDate()) => `M${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const periodKey = (type, d = appDate()) => type === 'daily' ? dayKey(d) : type === 'weekly' ? weekKey(d) : monthKey(d);
   function prevPeriod(type, d) {
     if (type === 'daily') { const x = new Date(d); x.setDate(x.getDate() - 1); return x; }
     if (type === 'weekly') { const x = weekStart(d); x.setDate(x.getDate() - 7); return x; }
     return new Date(d.getFullYear(), d.getMonth() - 1, 1);
   }
   function nextReset(type) {
-    const n = new Date();
-    if (type === 'daily') return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
-    if (type === 'weekly') { const w = weekStart(n); w.setDate(w.getDate() + 7); return w; }
-    return new Date(n.getFullYear(), n.getMonth() + 1, 1);
+    const n = appDate();
+    if (type === 'daily') return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, RESET_HOUR);
+    if (type === 'weekly') { const w = weekStart(n); w.setDate(w.getDate() + 7); w.setHours(RESET_HOUR); return w; }
+    return new Date(n.getFullYear(), n.getMonth() + 1, 1, RESET_HOUR);
   }
   function resetsIn(type) {
     const ms = nextReset(type) - new Date();
@@ -107,7 +115,7 @@
   function streakOf(t) {
     const createdKey = periodKey(t.type, parseDay(t.created || dayKey()));
     const prog = state.progress[t.id] || {};
-    let d = new Date(), s = 0;
+    let d = appDate(), s = 0;
     for (let i = 0; i < 4000; i++) {
       const k = periodKey(t.type, d);
       if (k < createdKey) break;
@@ -248,7 +256,7 @@
   const TITLES = { daily: 'Today', weekly: 'This week', monthly: 'This month', shop: 'Shop' };
 
   function subtitle() {
-    const now = new Date();
+    const now = appDate();
     if (tab === 'daily') return now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     if (tab === 'weekly') {
       const s = weekStart(now), e = new Date(s); e.setDate(e.getDate() + 6);
@@ -323,7 +331,7 @@
   }
 
   function tasksView(type) {
-    const today = new Date();
+    const today = appDate();
     const tasks = state.tasks.filter(t => t.type === type && isDue(t, today));
     if (!tasks.length) {
       const anyOfType = state.tasks.some(t => t.type === type);
@@ -371,7 +379,7 @@
   }
 
   function boughtThisWeek(itemId) {
-    const ws = weekStart().getTime();
+    const w = weekStart(); w.setHours(RESET_HOUR); const ws = w.getTime();
     return state.history.filter(h => h.kind === 'purchase' && h.refId === itemId && !h.refunded && h.ts >= ws).length;
   }
 
@@ -635,7 +643,7 @@
 
   /* ---------- History ---------- */
   function dayLabel(ts) {
-    const k = dayKey(new Date(ts)), today = dayKey(), y = new Date(); y.setDate(y.getDate() - 1);
+    const k = dayKey(appDate(ts)), today = dayKey(), y = appDate(); y.setDate(y.getDate() - 1);
     if (k === today) return 'Today';
     if (k === dayKey(y)) return 'Yesterday';
     return new Date(ts).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
@@ -736,7 +744,7 @@
   $('#btnEdit').addEventListener('click', () => { editMode = !editMode; render(); window.scrollTo(0, 0); });
   $('#btnHistory').addEventListener('click', openHistory);
 
-  // Periods roll over at midnight / Monday / 1st — re-render when the day changes or the app comes back.
+  // Periods roll over at 4:00 am (daily / Monday / 1st) — re-render when the day changes or the app comes back.
   let lastDay = dayKey(), lastMinute = new Date().getMinutes();
   setInterval(() => {
     const d = dayKey(), m = new Date().getMinutes();
